@@ -1,0 +1,210 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "可选：手动发布的目标标签（例如 v1.1.0）；留空则使用 mygo.config.ts 的版本仅做校验与构建"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Release (windows-amd64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Resolve version and validate mygo.config.ts
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $configContent = Get-Content -Path "mygo.config.ts" -Raw -Encoding UTF8
+          if ($configContent -notmatch 'version\s*:\s*["'']([^"'']+)["'']') {
+            throw "未能在 mygo.config.ts 中解析到 version 字段"
+          }
+          $configVersion = $Matches[1].Trim()
+
+          if ("${{ github.event_name }}" -eq "push") {
+            $tag = "${{ github.ref_name }}".Trim()
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
+            $tag = $env:INPUT_TAG.Trim()
+          } else {
+            $tag = "v$configVersion"
+          }
+
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$') {
+            throw "标签格式无效: $tag（期望形如 v1.1.0）"
+          }
+          $tagVersion = $Matches[1]
+
+          if ($configVersion -ne $tagVersion) {
+            throw "版本不一致: mygo.config.ts 中为 '$configVersion'，但标签 '$tag' 对应的版本为 '$tagVersion'"
+          }
+
+          Write-Host "校验通过: tag=$tag, version=$configVersion"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$configVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: bun install --frozen-lockfile
+
+      - name: Run Go tests
+        shell: pwsh
+        run: go test ./...
+
+      - name: Build application
+        shell: pwsh
+        run: bun run build
+
+      - name: Package build artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Test-Path "build")) {
+            throw "未找到 build 目录"
+          }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $zipPath = "dist\LumiTomato-$($env:VERSION)-windows-amd64.zip"
+          if (Test-Path $zipPath) {
+            Remove-Item $zipPath -Force
+          }
+          Compress-Archive -Path "build\*" -DestinationPath $zipPath -Force
+          Write-Host "已生成压缩包: $zipPath"
+          Get-Item $zipPath | Select-Object Name, Length
+
+      - name: Generate Chinese release notes
+        shell: pwsh
+        env:
+          CURRENT_TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+          $currentRef = "HEAD"
+          $null = git rev-parse -q --verify "refs/tags/$($env:CURRENT_TAG)" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $currentRef = $env:CURRENT_TAG
+          }
+
+          $prevTag = git describe --tags --abbrev=0 --match "v*" "$currentRef^" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($prevTag)) {
+            $range = $currentRef
+            $compareText = "初始版本发布"
+          } else {
+            $prevTag = $prevTag.Trim()
+            $range = "$prevTag..$currentRef"
+            $compareText = "自 ``$prevTag`` 以来的变更"
+          }
+
+          Write-Host "生成更新日志范围: $range ($compareText)"
+
+          $rawCommits = git -c core.quotepath=false log $range --no-merges --pretty=format:"%s"
+          $buckets = [ordered]@{
+            "✨ 新功能" = [System.Collections.Generic.List[string]]::new()
+            "🐛 问题修复" = [System.Collections.Generic.List[string]]::new()
+            "⚡ 性能优化" = [System.Collections.Generic.List[string]]::new()
+            "♻️ 代码重构" = [System.Collections.Generic.List[string]]::new()
+            "📝 文档更新" = [System.Collections.Generic.List[string]]::new()
+            "🔧 其他改进" = [System.Collections.Generic.List[string]]::new()
+          }
+
+          foreach ($line in $rawCommits) {
+            $msg = $line.Trim()
+            if ([string]::IsNullOrWhiteSpace($msg)) { continue }
+            # 过滤 chore(release): 提交
+            if ($msg -match '^chore\(release\):') { continue }
+
+            if ($msg -match '^(?<type>[a-zA-Z]+)(?:\((?<scope>[^)]+)\))?(?<breaking>!)?: (?<desc>.+)$') {
+              $type = $Matches['type'].ToLowerInvariant()
+              $scope = $Matches['scope']
+              $desc = $Matches['desc'].Trim()
+              $item = if ($scope) { "- **$scope**: $desc" } else { "- $desc" }
+
+              switch ($type) {
+                "feat"     { $buckets["✨ 新功能"].Add($item) }
+                "fix"      { $buckets["🐛 问题修复"].Add($item) }
+                "perf"     { $buckets["⚡ 性能优化"].Add($item) }
+                "refactor" { $buckets["♻️ 代码重构"].Add($item) }
+                "docs"     { $buckets["📝 文档更新"].Add($item) }
+                default    { $buckets["🔧 其他改进"].Add($item) }
+              }
+            } else {
+              $buckets["🔧 其他改进"].Add("- $msg")
+            }
+          }
+
+          $sb = [System.Text.StringBuilder]::new()
+          [void]$sb.AppendLine("## 微光番茄（LumiTomato） $($env:CURRENT_TAG)")
+          [void]$sb.AppendLine()
+          [void]$sb.AppendLine("> $compareText")
+          [void]$sb.AppendLine()
+
+          $hasContent = $false
+          foreach ($kvp in $buckets.GetEnumerator()) {
+            if ($kvp.Value.Count -gt 0) {
+              $hasContent = $true
+              [void]$sb.AppendLine("### $($kvp.Key)")
+              foreach ($entry in $kvp.Value) {
+                [void]$sb.AppendLine($entry)
+              }
+              [void]$sb.AppendLine()
+            }
+          }
+
+          if (-not $hasContent) {
+            [void]$sb.AppendLine("例行版本发布与构建更新。")
+            [void]$sb.AppendLine()
+          }
+
+          [void]$sb.AppendLine("### 📦 下载说明")
+          [void]$sb.AppendLine("- ``LumiTomato-$($env:VERSION)-windows-amd64.zip``：包含 Windows amd64 构建产物。")
+
+          $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+          [System.IO.File]::WriteAllText("release_notes.md", $sb.ToString(), $utf8NoBom)
+
+          Write-Host "----- release_notes.md -----"
+          Get-Content "release_notes.md" -Encoding UTF8
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumiTomato-${{ steps.meta.outputs.version }}-windows-amd64
+          path: dist/LumiTomato-${{ steps.meta.outputs.version }}-windows-amd64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          body_path: release_notes.md
+          generate_release_notes: false
+          files: dist/LumiTomato-${{ steps.meta.outputs.version }}-windows-amd64.zip
