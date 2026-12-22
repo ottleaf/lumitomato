@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="t-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECF5F0" />
+      <stop offset="100%" stop-color="#D5E8DF" />
+    </linearGradient>
+    <linearGradient id="t-fruit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EC896E" />
+      <stop offset="100%" stop-color="#D4664E" />
+    </linearGradient>
+    <clipPath id="t-body-clip">
+      <path d="M 256 184 C 308 168, 388 202, 388 286 C 388 368, 326 414, 256 414 C 186 414, 124 368, 124 286 C 124 202, 204 168, 256 184 Z" />
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#t-bg)" />
+  <path d="M 256 184 C 308 168, 388 202, 388 286 C 388 368, 326 414, 256 414 C 186 414, 124 368, 124 286 C 124 202, 204 168, 256 184 Z" fill="url(#t-fruit)" />
+  <g clip-path="url(#t-body-clip)">
+    <path d="M 256 292 L 256 140 L 430 140 L 430 450 L 344 450 Z" fill="#FCE3D7" fill-opacity="0.34" />
+  </g>
+  <path d="M 256 190 C 242 142, 206 118, 174 134 C 190 170, 222 188, 256 190 Z" fill="#6BA48B" />
+  <path d="M 256 190 C 262 132, 308 98, 350 112 C 334 158, 296 186, 256 190 Z" fill="#3E745D" />
+</svg>

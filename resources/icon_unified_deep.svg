@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="d-clip">
+      <rect width="512" height="512" rx="116" />
+    </clipPath>
+    <linearGradient id="d-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#163B48" />
+      <stop offset="100%" stop-color="#0E2731" />
+    </linearGradient>
+    <radialGradient id="d-sky" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6BC8FA" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#6BC8FA" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="d-aqua" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#76E8D8" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#76E8D8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="d-sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC44A" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#FFC44A" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="d-dot-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC44A" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#FFC44A" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#d-clip)">
+    <rect width="512" height="512" fill="url(#d-bg)" />
+    <circle cx="384" cy="116" r="256" fill="url(#d-sky)" />
+    <circle cx="92" cy="426" r="224" fill="url(#d-aqua)" />
+    <circle cx="228" cy="348" r="236" fill="url(#d-sun)" />
+
+    <circle cx="256" cy="256" r="154" fill="none" stroke="#EDF7FD" stroke-opacity="0.14" stroke-width="10" />
+    <path d="M 256 102 A 154 154 0 1 1 179.0 389.3"
+          fill="none" stroke="#FFC44A" stroke-width="18" stroke-linecap="round" />
+
+    <circle cx="179.0" cy="389.3" r="46" fill="url(#d-dot-halo)" />
+    <circle cx="179.0" cy="389.3" r="15" fill="#FFC44A" />
+  </g>
+</svg>

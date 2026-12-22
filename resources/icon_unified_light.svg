@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="u-clip">
+      <rect width="512" height="512" rx="116" />
+    </clipPath>
+    <linearGradient id="u-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EDF7FD" />
+      <stop offset="55%" stop-color="#F8FCFF" />
+      <stop offset="100%" stop-color="#FFFDF7" />
+    </linearGradient>
+    <radialGradient id="u-sky" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6BC8FA" stop-opacity="0.78" />
+      <stop offset="54%" stop-color="#ADE3FE" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#ADE3FE" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="u-aqua" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#76E8D8" stop-opacity="0.54" />
+      <stop offset="56%" stop-color="#B6F4EA" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#B6F4EA" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="u-sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC44A" stop-opacity="0.88" />
+      <stop offset="48%" stop-color="#FFE08A" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#FFE08A" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="u-dot-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E59C32" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#E59C32" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#u-clip)">
+    <!-- 与主界面一致的三团光域融合成统一底布 -->
+    <rect width="512" height="512" fill="url(#u-bg)" />
+    <circle cx="384" cy="116" r="256" fill="url(#u-sky)" />
+    <circle cx="92" cy="426" r="224" fill="url(#u-aqua)" />
+    <circle cx="228" cy="348" r="236" fill="url(#u-sun)" />
+
+    <!-- 整圈极淡发丝轨道（与主界面 1px 环同构） -->
+    <circle cx="256" cy="256" r="154" fill="none" stroke="#12303B" stroke-opacity="0.10" stroke-width="10" />
+
+    <!-- 暖金弧线直接从 12 点钟展开（210°），首尾与背景光晕自然融合 -->
+    <path d="M 256 102 A 154 154 0 1 1 179.0 389.3"
+          fill="none" stroke="#E59C32" stroke-width="18" stroke-linecap="round" />
+
+    <!-- 与主界面同款的纯净暖金光晕锚点 -->
+    <circle cx="179.0" cy="389.3" r="46" fill="url(#u-dot-halo)" />
+    <circle cx="179.0" cy="389.3" r="15" fill="#E59C32" />
+  </g>
+</svg>
