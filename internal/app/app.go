@@ -76,6 +76,9 @@ type App struct {
 	focusMin       *ui.Signal[int]
 	shortMin       *ui.Signal[int]
 	longMin        *ui.Signal[int]
+	focusInput     *ui.Signal[string]
+	shortInput     *ui.Signal[string]
+	longInput      *ui.Signal[string]
 	recordOn       *ui.Signal[bool]
 	showFontPicker *ui.Signal[bool]
 	fontSearch     *ui.Signal[string]
@@ -145,6 +148,9 @@ func New(cfg *config.Store, database *db.Database) *App {
 		focusMin:       ui.NewSignal(c.Timer.FocusTime),
 		shortMin:       ui.NewSignal(c.Timer.ShortBreakTime),
 		longMin:        ui.NewSignal(c.Timer.LongBreakTime),
+		focusInput:     ui.NewSignal(fmt.Sprintf("%d", c.Timer.FocusTime)),
+		shortInput:     ui.NewSignal(fmt.Sprintf("%d", c.Timer.ShortBreakTime)),
+		longInput:      ui.NewSignal(fmt.Sprintf("%d", c.Timer.LongBreakTime)),
 		recordOn:       ui.NewSignal(c.Timer.EnableRecord),
 		showFontPicker: ui.NewSignal(false),
 		fontSearch:     ui.NewSignal(""),

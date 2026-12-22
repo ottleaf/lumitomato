@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,6 +141,38 @@ func (a *App) renderSettingView() {
 	})
 }
 
+const (
+	minDurationMinutes = 1
+	maxDurationMinutes = 180
+)
+
+func sanitizeDurationInput(raw string) string {
+	var b strings.Builder
+	b.Grow(3)
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if c >= '0' && c <= '9' {
+			b.WriteByte(c)
+			if b.Len() == 3 {
+				break
+			}
+		}
+	}
+	return b.String()
+}
+
+func parseDurationMinutes(raw string) (int, bool) {
+	cleaned := sanitizeDurationInput(raw)
+	if cleaned == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(cleaned)
+	if err != nil || n < minDurationMinutes || n > maxDurationMinutes {
+		return 0, false
+	}
+	return n, true
+}
+
 func (a *App) renderTimerTab() {
 	pri, sec, div, accent, _ := a.uiTokens()
 
@@ -147,6 +180,9 @@ func (a *App) renderTimerTab() {
 		a.focusMin.Set(f)
 		a.shortMin.Set(sh)
 		a.longMin.Set(l)
+		a.focusInput.Set(fmt.Sprintf("%d", f))
+		a.shortInput.Set(fmt.Sprintf("%d", sh))
+		a.longInput.Set(fmt.Sprintf("%d", l))
 		if err := a.cfg.Update(func(cfg *config.Config) {
 			cfg.Timer.FocusTime = f
 			cfg.Timer.ShortBreakTime = sh
@@ -168,7 +204,21 @@ func (a *App) renderTimerTab() {
 		}
 	}
 
-	renderRow := func(title, desc string, opts []int, current *ui.Signal[int], onPick func(int)) {
+	renderRow := func(title, desc string, opts []int, current *ui.Signal[int], inputSig *ui.Signal[string], onPick func(int)) {
+		commitCustom := func() {
+			v, ok := parseDurationMinutes(inputSig.Peek())
+			if !ok {
+				inputSig.Set(fmt.Sprintf("%d", current.Peek()))
+				a.toast("warning", fmt.Sprintf("时长需为 %d~%d 的正整数", minDurationMinutes, maxDurationMinutes))
+				return
+			}
+			inputSig.Set(fmt.Sprintf("%d", v))
+			if v == current.Peek() {
+				return
+			}
+			onPick(v)
+		}
+
 		ui.Column().Style(
 			s.Width(s.Percent(100)),
 			s.Padding(0, 0, 14, 0),
@@ -180,13 +230,34 @@ func (a *App) renderTimerTab() {
 				ui.Row().Style(s.Width(s.Percent(100)), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 					ui.Text(title).Style(s.Font(a.currentUIFont()), s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(pri))
 					ui.Row().Style(s.Align(s.End), s.Gap(4)).Children(func() {
-						ui.Text(func() string { return fmt.Sprintf("%d", current.Get()) }).Style(
-							s.Font("D-DIN"),
-							s.FontSize(19),
-							s.FontWeight(s.Bold),
-							s.TextColor(accent),
-							s.FontFeatures("tnum"),
-						)
+						ui.TextInput(inputSig).
+							MaxLength(3).
+							OnChange(func() {
+								raw := inputSig.Peek()
+								if cleaned := sanitizeDurationInput(raw); cleaned != raw {
+									inputSig.Set(cleaned)
+								}
+							}).
+							OnSubmit(commitCustom).
+							Style(
+								s.Width(44),
+								s.MinWidth(0),
+								s.Height(24),
+								s.MinHeight(0),
+								s.Padding(0, 2, 1, 2),
+								s.Radius(0),
+								s.Background(s.Transparent),
+								s.BorderWidth(0, 0, 1, 0),
+								s.BorderColor(div),
+								s.Hover(s.BorderColor(a.targetTheme().Accent)),
+								s.Focused(s.BorderColor(a.targetTheme().Accent)),
+								s.TextColor(accent),
+								s.TextAlign(s.End),
+								s.Font("D-DIN"),
+								s.FontSize(19),
+								s.FontWeight(s.Bold),
+								s.FontFeatures("tnum"),
+							)
 						ui.Text("分钟").Style(s.Font(a.currentUIFont()), s.FontSize(11), s.TextColor(sec), s.Margin(0, 0, 2, 0))
 					})
 				})
@@ -227,13 +298,13 @@ func (a *App) renderTimerTab() {
 		})
 	}
 
-	renderRow("专注时长", "单轮心流专注分钟数", []int{25, 30, 35, 40, 45, 60}, a.focusMin, func(v int) {
+	renderRow("专注时长", "单轮心流专注分钟数", []int{25, 30, 35, 40, 45, 60}, a.focusMin, a.focusInput, func(v int) {
 		applyDurations(v, a.shortMin.Peek(), a.longMin.Peek())
 	})
-	renderRow("短休时长", "每轮专注后的短暂放松", []int{5, 10, 15, 20, 25}, a.shortMin, func(v int) {
+	renderRow("短休时长", "每轮专注后的短暂放松", []int{5, 10, 15, 20, 25}, a.shortMin, a.shortInput, func(v int) {
 		applyDurations(a.focusMin.Peek(), v, a.longMin.Peek())
 	})
-	renderRow("长休时长", "完成 4 轮后的深度休息", []int{15, 20, 25, 30}, a.longMin, func(v int) {
+	renderRow("长休时长", "完成 4 轮后的深度休息", []int{15, 20, 25, 30}, a.longMin, a.longInput, func(v int) {
 		applyDurations(a.focusMin.Peek(), a.shortMin.Peek(), v)
 	})
 
