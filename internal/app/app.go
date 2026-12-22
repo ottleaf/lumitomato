@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"log"
 	"math/rand"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,7 @@ type App struct {
 	mu         sync.Mutex
 	win        *mygo.Window
 	ctx        *ui.Context
+	appIcon    func() []byte
 	lifeCtx    context.Context
 	lifeCancel context.CancelFunc
 	cfg        *config.Store
@@ -195,16 +197,23 @@ func New(cfg *config.Store, database *db.Database) *App {
 			})
 		},
 		func(finishedFocus bool, durationMinutes int) {
+			a.mu.Lock()
+			hasCtx := a.ctx != nil
+			hasWin := a.win != nil
+			a.mu.Unlock()
+			log.Printf("timer: onFinish fired (focus=%v duration=%dm visible=%v hasCtx=%v hasWin=%v)",
+				finishedFocus, durationMinutes, a.visible.Load(), hasCtx, hasWin)
 			a.post(func() {
+				log.Printf("timer: onFinish dispatched on UI thread (focus=%v duration=%dm)", finishedFocus, durationMinutes)
 				if finishedFocus {
 					if a.cfg.Get().Timer.EnableRecord {
-						a.notify("😊 微光番茄", "专注结束啦，记录一下吧")
+						a.notify("", "😊 专注结束啦，记录一下吧")
 						a.openAddWorkLog(durationMinutes)
 					} else {
-						a.notify("😊 微光番茄", "专注结束啦，休息一下吧")
+						a.notify("", "😊 专注结束啦，休息一下吧")
 					}
 				} else {
-					a.notify("🤪 微光番茄", "休息结束啦，继续出发")
+					a.notify("", "🤪 休息结束啦，继续专注吧")
 				}
 				a.triggerRipple()
 				a.showWindow()
@@ -279,6 +288,13 @@ func (a *App) SetWindow(w *mygo.Window) {
 	a.mu.Unlock()
 }
 
+// SetAppIconProvider supplies the app icon PNG used when registering Windows toast identity.
+func (a *App) SetAppIconProvider(fn func() []byte) {
+	a.mu.Lock()
+	a.appIcon = fn
+	a.mu.Unlock()
+}
+
 // SwitchClock toggles start/pause/resume.
 func (a *App) SwitchClock() {
 	a.engine.Switch()
@@ -330,19 +346,69 @@ func (a *App) post(fn func()) {
 
 func (a *App) showWindow() {
 	a.visible.Store(true)
-	if w := a.window(); w != nil {
-		w.Show()
-		w.Restore()
-		w.Focus()
+	w := a.window()
+	if w == nil {
+		log.Printf("window: showWindow skipped (win is nil)")
+		return
 	}
+	wasTop := w.IsAlwaysOnTop()
+	log.Printf("window: showWindow before (visible=%v minimized=%v focused=%v alwaysOnTop=%v)",
+		w.IsVisible(), w.IsMinimized(), w.IsFocused(), wasTop)
+	if w.IsMinimized() {
+		w.Restore()
+	}
+	w.Show()
+	mygo.App.Focus()
+	w.Focus()
+	if !wasTop {
+		// Pulse AlwaysOnTop briefly to bypass Windows foreground lock restrictions.
+		w.SetAlwaysOnTop(true)
+		time.AfterFunc(120*time.Millisecond, func() {
+			a.post(func() {
+				if cur := a.window(); cur != nil {
+					cur.SetAlwaysOnTop(false)
+				}
+			})
+		})
+	}
+	if !w.IsFocused() {
+		w.FlashFrame(true)
+	}
+	log.Printf("window: showWindow after (visible=%v minimized=%v focused=%v)",
+		w.IsVisible(), w.IsMinimized(), w.IsFocused())
 }
 
 func (a *App) notify(title, body string) {
-	n := mygo.NewNotification(mygo.NotificationOptions{
-		Title: title,
-		Body:  body,
-	})
-	_ = n.Show()
+	a.mu.Lock()
+	iconFn := a.appIcon
+	a.mu.Unlock()
+	var iconPNG []byte
+	if iconFn != nil {
+		iconPNG = iconFn()
+	}
+	go func() {
+		if err := showPlatformNotification("微光番茄", title, body, iconPNG); err == nil {
+			log.Printf("notify: native toast submitted (%q)", title)
+			return
+		} else {
+			log.Printf("notify: native toast fallback (%q): %v", title, err)
+		}
+		a.post(func() {
+			fbTitle := "微光番茄"
+			if title != "" {
+				fbTitle = "微光番茄 · " + title
+			}
+			n := mygo.NewNotification(mygo.NotificationOptions{
+				Title: fbTitle,
+				Body:  body,
+			})
+			if err := n.Show(); err != nil {
+				log.Printf("notify: fallback notification failed (%q): %v", body, err)
+				return
+			}
+			log.Printf("notify: fallback notification submitted (%q)", body)
+		})
+	}()
 }
 
 func (a *App) toast(kind, text string) {

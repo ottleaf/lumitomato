@@ -13,12 +13,6 @@ import (
 	"tomato-clock-go/internal/db"
 )
 
-//go:embed resources/tray_light.png
-var trayLightIcon []byte
-
-//go:embed resources/tray_dark.png
-var trayDarkIcon []byte
-
 //go:embed resources/icon.png
 var appLightIcon []byte
 
@@ -64,12 +58,6 @@ func main() {
 			}
 			return appLightIcon
 		}
-		pickTrayIcon := func() []byte {
-			if mygo.Theme.IsDark() {
-				return trayLightIcon
-			}
-			return trayDarkIcon
-		}
 		showWin := func() {
 			application.SetVisible(true)
 			win.Show()
@@ -78,6 +66,7 @@ func main() {
 		}
 
 		application.SetWindow(win)
+		application.SetAppIconProvider(pickAppIcon)
 		if err := win.SetIcon(pickAppIcon()); err != nil {
 			log.Printf("window icon failed: %v", err)
 		}
@@ -130,7 +119,7 @@ func main() {
 		})
 
 		tray, err := mygo.NewTray(mygo.TrayOptions{
-			Icon:    pickTrayIcon(),
+			Icon:    pickAppIcon(),
 			ToolTip: "微光番茄",
 			Menu:    menu,
 		})
@@ -142,7 +131,7 @@ func main() {
 			})
 			mygo.Theme.OnUpdated(func() {
 				_ = win.SetIcon(pickAppIcon())
-				_ = tray.SetIcon(pickTrayIcon(), false)
+				_ = tray.SetIcon(pickAppIcon(), false)
 			})
 		}
 	})
